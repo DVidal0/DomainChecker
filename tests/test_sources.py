@@ -32,12 +32,20 @@ def test_detect_leak_threat_intel_link():
     assert hit and "urlhaus" in evidence
 
 
-def test_detect_leak_report_title_and_summary():
+def test_detect_leak_report_title_and_threat_intel_url():
     r = _result("evil.top", [{"title": "evil.top - phishing site reported", "url": "https://blog.example/x"}])
     assert detect_leak("evil.top", [r])[0]
-    r = _result("evil.top", [], "The domain evil.top was flagged as malware distribution.")
-    assert detect_leak("evil.top", [r])[0]
-    assert detect_leak("evil.top", ["Report: evil.top was added to a blocklist"])[0]
+    r = _result("evil.top", [], "Listed at https://urlhaus.abuse.ch/host/evil.top/ since Monday.")
+    hit, evidence = detect_leak("evil.top", [r])
+    assert hit and evidence == "https://urlhaus.abuse.ch/host/evil.top/"
+
+
+def test_detect_leak_ignores_negated_summary():
+    # Real WebSearch results end with a prose summary that often denies any report
+    r = _result("sova.cam", [{"title": "Webcam tips", "url": "https://blog.example/webcams"}],
+                "The search found no reports about **sova.cam** specifically. None of the results "
+                "mention that domain, so I can't say whether it is a phishing site.")
+    assert detect_leak("sova.cam", [r]) == (False, None)
 
 
 def test_detect_leak_ignores_noise():

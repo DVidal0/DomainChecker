@@ -22,7 +22,7 @@ THREAT_INTEL = ("abuse.ch", "phishtank", "openphish", "virustotal.com", "urlscan
                 "phish.report", "checkphish", "netcraft", "phishing.army", "phishing.database")
 REPORT_WORDS = re.compile(r"phish|malware|malicious|\bscam\b|fraud|blocklist|blacklist|\bioc\b|"
                           r"reported|threat", re.I)
-LEAK_WINDOW = 200  # characters around the domain where a report word counts (summary text)
+URL_RE = re.compile(r"https?://[^\s\"'<>)\]]+", re.I)
 MAX_STORED = 6000  # characters kept per web search result
 
 
@@ -40,9 +40,10 @@ def _links(text):
 
 def detect_leak(domain, web_results):
     """Did the web search find this domain already reported? Return (bool, evidence).
-    A leak is a result that names the domain and comes from a threat-intel source or has
-    report words in its title, or summary text with report words right next to the domain.
-    The echoed query line is ignored (the model's own query often says "phishing")."""
+    A leak is a link that names the domain and comes from a threat-intel source or has
+    report words in its title, or a threat-intel URL with the domain in the free text.
+    Report words in the prose summary don't count: it often denies any report ("found no
+    reports of phishing"). The echoed query line is ignored for the same reason."""
     pattern = re.compile(r"(?<![a-z0-9-])" + re.escape(domain) + r"(?![a-z0-9-])", re.I)
     for text in web_results or []:
         if text.startswith("Web search results for query"):
@@ -55,10 +56,10 @@ def detect_leak(domain, web_results):
             host = (urlsplit(url).hostname or "").lower()
             if any(t in host for t in THREAT_INTEL) or REPORT_WORDS.search(title):
                 return True, f"{title} - {url}"[:500]
-        for m in pattern.finditer(rest):
-            lo, hi = max(0, m.start() - LEAK_WINDOW), m.end() + LEAK_WINDOW
-            if REPORT_WORDS.search(rest[lo:hi]):
-                return True, " ".join(rest[lo:hi].split())[:500]
+        for url in URL_RE.findall(rest):
+            host = (urlsplit(url).hostname or "").lower()
+            if pattern.search(url) and any(t in host for t in THREAT_INTEL):
+                return True, url[:500]
     return False, None
 
 
