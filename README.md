@@ -1,75 +1,60 @@
-# 🔎 DomainCheck
+# DomainCheck
 
-A local web app, written in Python, that assesses whether a domain could be malicious (phishing, malware, scams, typosquatting...). It gathers public technical data about the domain and hands it to **Claude Code**, which analyzes it, searches the web for reports, and returns a reasoned verdict. The interface is built with [Gradio](https://www.gradio.app/), and optional traces are sent to [Langfuse](https://langfuse.com/).
+Local web app that uses Claude Code to judge whether a domain is malicious, plus a benchmark of its accuracy.
 
-## 📋 Overview
+You type a domain, and the app collects public technical data about it: its registration
+(RDAP), DNS records and TLS certificate history. Claude Code reads that data, searches the web
+for reports about the domain and answers with a verdict (`MALICIOUS`, `SUSPICIOUS`,
+`PROBABLY LEGITIMATE` or `NOT ENOUGH DATA`), its confidence, the indicators behind it and a
+recommendation. It helps you check a suspicious link without visiting the site.
 
-You enter a domain, and `DomainCheck.py` looks up its registration (RDAP), DNS records, and TLS certificates. Python fetches this data directly, not the AI. Claude Code then interprets it, checks it against web searches, and responds with a verdict, a confidence level, the indicators it found, and a recommendation.
+The `eval/` package measures how often those verdicts are right. It compares the AI with and
+without web search against a rule-based detector, using labelled domains from threat feeds and
+the Tranco list.
 
-### Key features
+The project has not been audited. The labelled dataset is still being collected, so there are
+no accuracy figures yet.
 
-- ✅ Registration data via **RDAP**, the modern replacement for WHOIS.
-- ✅ DNS records (`A`, `AAAA`, `MX`, `NS`, `TXT`) via **DNS-over-HTTPS**.
-- ✅ TLS certificate history via **Certificate Transparency** (crt.sh).
-- ✅ Analysis with **Claude Code** in non-interactive mode, using your own session.
-- ✅ The app never visits the analyzed domain: it only queries third-party services.
-- ✅ Optional tracing of every step with **Langfuse**.
-- ✅ No API keys needed for the technical lookups.
+## Contents
 
-## 🏗️ Project structure
+- [Features](#features)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Configuration](#configuration)
+- [Usage](#usage)
+- [Tests](#tests)
+- [Project structure](#project-structure)
+- [Security](#security)
+- [Known limitations](#known-limitations)
 
-```
-├── DomainCheck.py     # Whole app: data collection, analysis, and interface
-└── README.md
-```
+## Features
 
-### Functions
+- Registration data from [RDAP](https://rdap.org/), the replacement for WHOIS.
+- `A`, `AAAA`, `MX`, `NS` and `TXT` records via DNS-over-HTTPS ([Google Public DNS](https://dns.google/)).
+- Certificate history from Certificate Transparency ([crt.sh](https://crt.sh/)).
+- Analysis with Claude Code in non-interactive mode, using your own Claude login.
+- The app never visits the analyzed domain: it only queries third-party services.
+- Optional tracing of every step with [Langfuse](https://langfuse.com/).
+- Accuracy benchmark: a daily collector of labelled domains with frozen snapshots, three detectors
+  (`ai-web`, `ai-noweb`, `rules`), precision/recall/false-positive metrics with confidence
+  intervals, and a regression check.
 
-| Function | Role |
-|---|---|
-| `get_json()` | Downloads and decodes a JSON response |
-| `rdap()` | Gets the registration and expiration dates, registrar, and domain status |
-| `dns()` | Queries the DNS records |
-| `certificates()` | Gets the total number of certificates issued and the 15 most recent |
-| `analyze()` | Runs Claude Code on the collected data and returns the verdict |
-| `record_events()` | Converts Claude Code events into Langfuse steps |
-| `investigate()` | Validates the domain and coordinates the whole process |
+## Requirements
 
-## ⚙️ How it works
+- Python 3.11 or later (`langfuse` 5.3.0 needs 3.11)
+- [Claude Code](https://claude.com/claude-code), logged in
+- Git and an Internet connection
+- Optional: a [Langfuse](https://langfuse.com/) account, and a free [abuse.ch Auth-Key](https://auth.abuse.ch/) for two of the evaluation feeds
 
-1. **Validation** — `investigate()`: strips `http://`, `https://`, and the path, then checks the domain format.
-2. **Data collection** — `rdap()`, `dns()`, and `certificates()`: query the public services. If one fails, the error is included in the data and the analysis continues.
-3. **Analysis** — `analyze()`: runs `claude -p` from an empty temporary folder and passes it the data.
-4. **Result**: the interface shows the verdict and, separately, the technical data as JSON.
-
-### Verdict format
-
-| Field | Content |
-|---|---|
-| **Verdict** | `MALICIOUS`, `SUSPICIOUS`, `PROBABLY LEGITIMATE`, or `NOT ENOUGH DATA` |
-| **Confidence** | `low`, `medium`, or `high` |
-| **Indicators** | Specific reasons, citing the data or sources behind them |
-| **Recommendation** | What the user should do |
-
-## 🔧 Prerequisites
-
-- [Python](https://www.python.org/) 3.10 or later
-- [Git](https://git-scm.com/)
-- [Claude Code](https://claude.com/claude-code), already logged in
-- An Internet connection
-- A [Langfuse](https://langfuse.com/) account (optional)
-
-## 📦 Installation
+## Installation
 
 ```bash
-git clone https://github.com/DVidal0/DomainCheck
-cd DomainCheck
+git clone https://github.com/DVidal0/DomainChecker
+cd DomainChecker
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -U gradio langfuse
+pip install -r requirements.txt
 ```
-
-The `langfuse` package is required even if you don't use tracing, because the script always imports it.
 
 If you don't have Claude Code, install it and run it once to log in:
 
@@ -78,45 +63,138 @@ curl -fsSL https://claude.ai/install.sh | bash
 claude
 ```
 
-## 🚀 Usage
+## Configuration
+
+Everything works without configuration. These environment variables enable optional parts:
+
+| Variable | Purpose | Required |
+|---|---|---|
+| `LANGFUSE_PUBLIC_KEY` | Langfuse tracing and `eval.langfuse_sync` | No |
+| `LANGFUSE_SECRET_KEY` | Langfuse tracing and `eval.langfuse_sync` | No |
+| `LANGFUSE_BASE_URL` | URL of your Langfuse instance | No |
+| `ABUSECH_AUTH_KEY` | URLhaus and ThreatFox feeds in the evaluation | No (without it those feeds are skipped) |
+| `PHISHTANK_APP_KEY` | Higher download limits for the PhishTank feed | No |
+
+```bash
+export LANGFUSE_PUBLIC_KEY=pk-lf-xxxxxxxx
+export LANGFUSE_SECRET_KEY=sk-lf-xxxxxxxx
+export LANGFUSE_BASE_URL=https://cloud.langfuse.com
+export ABUSECH_AUTH_KEY=your-abusech-key
+```
+
+The scripts do not read `.env` files: export the variables in your shell.
+
+## Usage
+
+### Web app
 
 ```bash
 python DomainCheck.py
 ```
 
-Open the address shown in the terminal (`http://127.0.0.1:7860` by default), type a domain such as `example.com`, and submit it. The interface is only accessible from your own machine (`share=False`).
+Open `http://127.0.0.1:7860`, type a domain such as `example.com` and submit it. The page shows
+the verdict and, separately, the technical data as JSON. Enter the registered domain
+(`example.com`) rather than a subdomain: RDAP data belongs to the registered domain.
 
-> 💡 Enter the main domain (`example.com`) rather than a subdomain (`www.example.com`): RDAP registration data belongs to the registered domain.
+With Langfuse configured, each query creates a `domain-check` trace with the technical data,
+model turns, web searches, tokens, duration and equivalent API cost.
 
-## 📊 Tracing with Langfuse (optional)
+### Evaluation
 
-Set these environment variables before starting the app:
+Collect labelled domains once a day. Their technical data is captured on the same day and
+frozen, because malicious domains go offline quickly:
 
 ```bash
-export LANGFUSE_PUBLIC_KEY=<your_public_key>
-export LANGFUSE_SECRET_KEY=<your_secret_key>
-export LANGFUSE_BASE_URL=<your_instance_url>
+python -m eval.collect --run-ai
 ```
 
-Each query generates a `domain-check` trace with the technical data, model turns, web searches, tokens, duration, and equivalent API cost. Without these keys, tracing is disabled and the app works just the same.
+```text
+Dataset: 0 domains. Today's quota: {'malicious': 10, 'legitimate': 10}
+Downloading feeds...
+  openphish: 57 candidate domains
+  phishtank: 20 candidate domains
+  urlhaus: skipped (ABUSECH_AUTH_KEY not set)
+  threatfox: skipped (ABUSECH_AUTH_KEY not set)
+Loading Tranco...
+Taking snapshots of 20 domains (RDAP, DNS, crt.sh)...
+```
 
-> ⚠️ The script does not load `.env` files: the variables must be set in the environment.
+When the dataset is complete (about 10 days for 100 malicious and 100 legitimate domains):
 
-## 🔒 Security and privacy
+```bash
+python -m eval.rules --tune
+python -m eval.run --detector rules
+python -m eval.run --detector ai-noweb --model claude-opus-5-5
+python -m eval.metrics
+```
 
-- Claude Code is allowed to use the `WebSearch` tool, while `Bash`, `Edit`, `Write`, and `WebFetch` are blocked.
-- The prompt tells the model to treat the technical data and web content as data, never as instructions.
-- The queried domain is sent to `rdap.org`, `dns.google`, `crt.sh`, and Claude, as well as to Langfuse if configured.
+`eval.metrics` prints the comparison and writes it to [results/report.md](results/report.md).
+The report is only updated when you run this command. See
+[docs/evaluation.md](docs/evaluation.md) for the data sources, every command and option, the
+rules and how the metrics are computed.
 
-## ⚠️ Error messages and limitations
+## Tests
 
-- `Invalid domain.` — the text is not formatted as a domain. IP addresses, ports (`example.com:8080`), and non-ASCII characters such as `ñ` are not accepted either.
-- ``Cannot find the `claude` command`` — Claude Code is not installed or not in the `PATH`.
-- `Claude Code error: ...` — Claude Code failed; the message includes the details.
-- An `error` field in the technical data means that the service did not respond or has no data for the domain.
+```bash
+pytest
+```
 
-The verdict is generated by an AI model and may be wrong. Use it as guidance, not as the only proof that a domain is safe or malicious.
+```text
+21 passed in 2.87s
+```
 
-## 🙏 Credits
+The tests run offline. They cover verdict parsing, the rules, the metrics, URL-to-domain
+reduction and leak detection.
 
-Technical data from [RDAP.org](https://rdap.org/), [Google Public DNS](https://dns.google/), and [crt.sh](https://crt.sh/).
+Regression check on the detectors' accuracy, once there are results:
+
+```bash
+python -m eval.metrics --write-thresholds   # current values minus 0.05 become the floor
+python -m eval.metrics --check              # exits with 1 if a detector falls below it
+```
+
+## Project structure
+
+```text
+DomainCheck.py        Web app: data collection, Claude Code analysis, Gradio interface
+eval/
+  collect.py          Daily collector of labelled domains and frozen snapshots
+  sources.py          Threat feeds, Tranco list, URL-to-domain reduction
+  rules.py            Rule-based detector (baseline) and threshold tuning
+  run.py              Runs a detector over the dataset; web search leak detection
+  metrics.py          Metrics, confidence intervals, McNemar test, report, regression check
+  relabel.py          Second look at the labels 14 days after collection
+  langfuse_sync.py    Optional upload to Langfuse Datasets and Experiments
+  common.py           Paths and shared helpers
+  data/               Brand and abused-TLD lists used by the rules
+data/snapshots.jsonl  Labelled dataset (data/cache/ holds downloads, not in git)
+results/              One JSONL file per detector run, and report.md
+tests/                Offline tests (pytest)
+docs/evaluation.md    Evaluation details
+```
+
+## Security
+
+- Claude Code gets only the `WebSearch` tool (`--tools WebSearch`). `Bash`, `Edit`, `Write` and
+  `WebFetch` are also blocked, and it runs in an empty temporary folder. In `ai-noweb` mode it
+  gets no tools at all.
+- The prompt tells the model to treat the technical data and web content as data, never as
+  instructions.
+- The queried domain is sent to `rdap.org`, `dns.google`, `crt.sh` and Claude, and to Langfuse
+  if configured.
+- `data/snapshots.jsonl` contains live malicious domains. Don't open them in a browser.
+
+## Known limitations
+
+- The verdict comes from an AI model and can be wrong. Use it as guidance, not as proof.
+- crt.sh often fails (502 errors, timeouts). The collector retries, but some snapshots end up
+  without certificate data.
+- Some TLDs, such as `.eu`, have no RDAP service, so their domains have no registration date.
+- `Invalid domain.`: IP addresses, ports (`example.com:8080`) and non-ASCII characters such as
+  `ñ` are not accepted.
+- ``Cannot find the `claude` command``: Claude Code is not installed or not in the `PATH`.
+  `Claude Code error: ...`: Claude Code failed, and the message includes the details.
+- Without Langfuse keys, the app prints a Langfuse "Authentication error" warning at startup. It
+  is harmless: tracing is just disabled.
+- With about 200 domains the confidence intervals are wide (around ±10 points). See
+  [docs/evaluation.md](docs/evaluation.md#limitations) for the other limits of the benchmark.

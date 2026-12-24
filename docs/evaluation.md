@@ -1,0 +1,233 @@
+# Evaluating DomainCheck
+
+This document explains how the `eval/` package measures the accuracy of DomainCheck. For
+installation and the basic commands, see the [README](../README.md).
+
+## Contents
+
+- [What is measured](#what-is-measured)
+- [Data sources](#data-sources)
+- [Collecting the dataset](#collecting-the-dataset)
+- [Running the detectors](#running-the-detectors)
+- [The rule-based detector](#the-rule-based-detector)
+- [Web search leaks](#web-search-leaks)
+- [Metrics and report](#metrics-and-report)
+- [Reviewing labels](#reviewing-labels)
+- [Langfuse](#langfuse)
+- [Files](#files)
+- [Limitations](#limitations)
+
+## What is measured
+
+Three detectors judge the same labelled domains, using the same frozen technical data:
+
+| Detector | What it is |
+|---|---|
+| `ai-web` | Claude Code with web search, as in the app |
+| `ai-noweb` | Claude Code with the technical data only, no tools |
+| `rules` | A fixed scoring of signals (age, TLD, brand look-alikes...), as a baseline |
+
+Comparing `ai-web` with `ai-noweb` shows how much of the AI's accuracy comes from its own
+analysis and how much from finding a verdict that someone already published.
+
+## Data sources
+
+| Label | Source | Access |
+|---|---|---|
+| malicious | [OpenPhish](https://openphish.com/) community feed | Free, non-commercial use |
+| malicious | [PhishTank](https://phishtank.org/) verified phishing (last 3 days) | Free; `PHISHTANK_APP_KEY` optional |
+| malicious | [URLhaus](https://urlhaus.abuse.ch/) recent malware URLs | Free `ABUSECH_AUTH_KEY` |
+| malicious | [ThreatFox](https://threatfox.abuse.ch/) domain and URL indicators (last day) | Free `ABUSECH_AUTH_KEY` |
+| legitimate | [Tranco](https://tranco-list.eu/) top 1M | Free |
+
+A feed that fails, or whose key is missing, is skipped with a message.
+
+Filters applied to the feeds:
+
+- Each URL is reduced to its registrable domain with the Public Suffix List
+  (`https://login.example.co.uk/x` → `example.co.uk`).
+- IP addresses are dropped.
+- Subdomains of shared platforms (`*.pages.dev`, `*.workers.dev`, `*.framer.app`...) are
+  dropped: the attacker does not own the registered domain, so RDAP would describe the platform.
+- Domains in Tranco's top 100k are dropped: they are most likely legitimate sites that were
+  hacked.
+
+Legitimate domains are drawn at random from Tranco: half from the top 10k, half from ranks
+100k–1M. The second group is harder, because the model knows less about it. Domains that appear
+in any feed that day are skipped.
+
+## Collecting the dataset
+
+```bash
+python -m eval.collect [--per-day 10] [--target 100] [--limit N] [--run-ai] [--model MODEL] [--seed N]
+```
+
+| Option | Meaning |
+|---|---|
+| `--per-day` | New domains per label and day (default 10) |
+| `--target` | Total domains per label (default 100) |
+| `--limit` | Override the daily quota, for quick tests |
+| `--run-ai` | Run `ai-web` on the new domains right away, into `results/ai-web-day0.jsonl` |
+| `--model` | Claude model for `--run-ai` |
+| `--seed` | Random seed for the sampling |
+
+Malicious domains go offline within days. If their data were fetched later, RDAP and DNS would
+come back empty, and every detector would learn that "no data" means "malicious". So
+`eval.collect` captures RDAP, DNS and certificates on the day the domain appears in a feed and
+stores them in `data/snapshots.jsonl`. Every detector is later evaluated on that frozen
+snapshot. crt.sh and RDAP failures are retried before the snapshot is saved.
+
+Running the collector twice on the same day adds nothing beyond the daily quota. Malicious
+domains are picked in turns from each feed, so that no single source dominates.
+
+Each domain is assigned to the `dev` split (30%) or the `test` split (70%) from a hash of its
+name. `dev` is only used to tune the rule thresholds, and the metrics use `test` by default.
+
+To run it every day from cron (`crontab -e`):
+
+```text
+0 9 * * * cd ~/Projects/DomainChecker && .venv/bin/python -m eval.collect --run-ai >> data/cache/collect.log 2>&1
+```
+
+## Running the detectors
+
+```bash
+python -m eval.run --detector {rules,ai-web,ai-noweb} [--run-id NAME] [--split dev|test|all] \
+                   [--limit N] [--repeats K] [--model MODEL] [--sleep SECONDS]
+```
+
+- Results go to `results/<run-id>.jsonl`. The default run id is the detector name. Use a
+  different one to keep several runs apart, for example `--run-id ai-web-late` to see whether
+  leaks grow over time.
+- Runs can be resumed: domains that already have a result are skipped. After three Claude Code
+  errors in a row (for example, when you reach your usage limit) the run stops, and running it
+  again continues where it left off.
+- `rules` is recomputed from scratch every time, because it is instant.
+- `--limit` alternates malicious and legitimate domains. `--repeats` evaluates each domain
+  several times to measure how consistent the AI is. `--sleep` sets the pause between AI calls
+  (default 5 s).
+- Pin `--model` so that runs can be compared. Each result also records the model that answered.
+- Domains flagged by [`eval.relabel`](#reviewing-labels) are skipped.
+
+On the first runs, each domain cost about 0.06 USD (`ai-noweb`) and 0.15 USD (`ai-web`) in
+equivalent API cost. With a Claude subscription this is not billed separately, but it counts
+towards your usage limits.
+
+## The rule-based detector
+
+`eval/rules.py` adds up points from the same snapshot the AI receives:
+
+| Signal | Points |
+|---|---|
+| Registered less than 30 days ago (less than 6 months) | 3 (1) |
+| Registered for one year only | 1 |
+| No registration date in RDAP | 1 |
+| RDAP status *hold* (usually suspended for abuse) | 3 |
+| TLD in [abused_tlds.txt](../eval/data/abused_tlds.txt) | 2 |
+| Looks like a brand in [brands.txt](../eval/data/brands.txt) (edit distance 1–2) | 3 |
+| Contains a brand name | 2 |
+| Keywords such as `login`, `verify`, `wallet` | 1–2 |
+| Many hyphens, many digits, long name, random-looking name | 1 each |
+| No MX records; two or fewer certificates ever issued | 1 each |
+
+The default thresholds are 6 points for `MALICIOUS` and 3 for `SUSPICIOUS`. After collecting
+data, tune them on the `dev` split:
+
+```bash
+python -m eval.rules --tune    # saves eval/data/rules_thresholds.json
+python -m eval.rules           # prints the thresholds in use
+```
+
+The rules never use the Tranco rank: the legitimate domains come from Tranco, so the rank would
+reveal the label.
+
+## Web search leaks
+
+When the AI searches the web, it may find the domain already listed as malicious and repeat
+that verdict. Each `ai-web` result has a `leak` flag, which is true when a search result:
+
+- names the domain in its title or URL, and
+- comes from a threat-intelligence source (abuse.ch, PhishTank, OpenPhish, VirusTotal,
+  urlscan.io...) or has report words in its title (phishing, malware, scam...).
+
+Report words right next to the domain in the summary text also count. The echoed search query
+is ignored, and so are sites that make a page for every domain without a verdict (such as
+ScamAdviser). The raw search results are stored with each result, and `eval.metrics`
+recomputes the flag, so improvements to the heuristic apply to past runs.
+
+## Metrics and report
+
+```bash
+python -m eval.metrics [--split dev|test|all] [--check] [--write-thresholds] [--margin 0.05]
+```
+
+It prints the report and writes it to `results/report.md`, which is only updated when this
+command runs. It covers:
+
+- Precision, recall, false positive rate (FPR) and F1, with 95% bootstrap intervals, counted two
+  ways. In the **strict** count only `MALICIOUS` is a detection. In the **broad** count
+  `SUSPICIOUS` is one too.
+- `NOT ENOUGH DATA` and `ERROR` are abstentions. The report shows the coverage, and "F1 worst"
+  counts every abstention as a mistake.
+- Confusion matrices.
+- An exact McNemar test for each pair of detectors on their common domains. With p < 0.05 the
+  difference is unlikely to be chance.
+- Detection rates by source and Tranco stratum, by label and DNS state, and by leak.
+- AI cost, duration, turns and, with `--repeats`, consistency.
+
+Regression check:
+
+```bash
+python -m eval.metrics --write-thresholds   # saves eval/thresholds.json (current values minus the margin)
+python -m eval.metrics --check              # exits with 1 if a run is below its floor
+```
+
+The floors use the broad count: minimum precision and recall, and maximum FPR, for each run.
+
+## Reviewing labels
+
+```bash
+python -m eval.relabel [--days 14] [--no-download]
+```
+
+For domains collected at least `--days` days ago, it compares them with the feeds saved by
+`eval.collect` in `data/cache/feeds/` and with today's feeds:
+
+- A legitimate domain that has appeared in a feed since then gets `relabel.flagged = true`.
+  `eval.run` and `eval.metrics` leave it out. To keep it, set `"flagged": false` in
+  `data/snapshots.jsonl`. To drop it, delete its line.
+- A malicious domain gets the number of feeds it has appeared in (`confirmations`).
+
+## Langfuse
+
+```bash
+python -m eval.langfuse_sync [--run RUN_ID] [--dataset NAME]
+```
+
+With the Langfuse keys set, it uploads the snapshots as the `domaincheck-eval` dataset. Each run
+in `results/` becomes an experiment with `correct_strict` and `correct_broad` scores. Stored
+results are replayed, nothing is run again. Without the keys it does nothing.
+
+## Files
+
+| File | Content |
+|---|---|
+| `data/snapshots.jsonl` | One labelled domain per line: `domain`, `label`, `source`, `stratum`, `first_seen`, `collected_at`, `split`, `alive`, `data` (RDAP, DNS, certificates) and, after review, `relabel` |
+| `results/<run-id>.jsonl` | One result per line: `domain`, `label`, `verdict`, `confidence`, plus `score`/`reasons` (rules) or `text`, `leak`, `web_results`, `cost_usd`, `duration_ms`, `turns`, `model` (AI) |
+| `results/report.md` | Last report written by `eval.metrics` |
+| `eval/data/rules_thresholds.json` | Tuned rule thresholds (created by `eval.rules --tune`) |
+| `eval/thresholds.json` | Regression floors (created by `eval.metrics --write-thresholds`) |
+| `data/cache/` | Feed history, Tranco list and Public Suffix List cache (not in git) |
+
+## Limitations
+
+- With about 200 domains, intervals are wide (around ±10 points). Check the intervals and the
+  McNemar p-value before concluding that one detector is better.
+- Feeds contain mistakes, and some malicious domains are hacked legitimate sites outside
+  Tranco's top 100k. `eval.relabel` catches only part of the label errors.
+- Legitimate domains come from a popularity list, so they are easier than the legitimate but
+  obscure domains that users actually check.
+- The leak heuristic is approximate: it can miss reports with unusual wording and can flag
+  pages that merely mention the domain.
+- Without `ABUSECH_AUTH_KEY` the malicious set has only phishing (OpenPhish, PhishTank) and no
+  malware or C2 domains.
