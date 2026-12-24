@@ -83,10 +83,11 @@ domains are picked in turns from each feed, so that no single source dominates.
 Each domain is assigned to the `dev` split (30%) or the `test` split (70%) from a hash of its
 name. `dev` is only used to tune the rule thresholds, and the metrics use `test` by default.
 
-To run it every day from cron (`crontab -e`):
+`make daily` runs the collection with `--run-ai`, then `rules` and `ai-noweb` on the domains
+without a result, and regenerates the report. To run it every day from cron (`crontab -e`):
 
 ```text
-0 9 * * * cd ~/Projects/DomainChecker && .venv/bin/python -m eval.collect --run-ai >> data/cache/collect.log 2>&1
+0 9 * * * cd ~/Projects/DomainChecker && make daily >> data/cache/daily.log 2>&1
 ```
 
 ## Running the detectors
@@ -144,16 +145,18 @@ reveal the label.
 ## Web search leaks
 
 When the AI searches the web, it may find the domain already listed as malicious and repeat
-that verdict. Each `ai-web` result has a `leak` flag, which is true when a search result:
+that verdict. Each `ai-web` result has a `leak` flag, which is true when:
 
-- names the domain in its title or URL, and
-- comes from a threat-intelligence source (abuse.ch, PhishTank, OpenPhish, VirusTotal,
-  urlscan.io...) or has report words in its title (phishing, malware, scam...).
+- a search result names the domain in its title or URL, and comes from a threat-intelligence
+  source (abuse.ch, PhishTank, OpenPhish, VirusTotal, urlscan.io...) or has report words in its
+  title (phishing, malware, scam...), or
+- the text contains a URL of a threat-intelligence source that includes the domain.
 
-Report words right next to the domain in the summary text also count. The echoed search query
-is ignored, and so are sites that make a page for every domain without a verdict (such as
-ScamAdviser). The raw search results are stored with each result, and `eval.metrics`
-recomputes the flag, so improvements to the heuristic apply to past runs.
+Report words in the prose summary of a search don't count, because that summary often denies
+any report ("The search found no reports of phishing for..."). The echoed search query is
+ignored for the same reason, and so are sites that make a page for every domain without a
+verdict (such as ScamAdviser). The raw search results are stored with each result, and
+`eval.metrics` recomputes the flag, so changes to the heuristic apply to past runs.
 
 ## Metrics and report
 
@@ -162,18 +165,25 @@ python -m eval.metrics [--split dev|test|all] [--check] [--write-thresholds] [--
 ```
 
 It prints the report and writes it to `results/report.md`, which is only updated when this
-command runs. It covers:
+command runs. The report has these parts:
 
-- Precision, recall, false positive rate (FPR) and F1, with 95% bootstrap intervals, counted two
-  ways. In the **strict** count only `MALICIOUS` is a detection. In the **broad** count
-  `SUSPICIOUS` is one too.
-- `NOT ENOUGH DATA` and `ERROR` are abstentions. The report shows the coverage, and "F1 worst"
-  counts every abstention as a mistake.
-- Confusion matrices.
-- An exact McNemar test for each pair of detectors on their common domains. With p < 0.05 the
-  difference is unlikely to be chance.
-- Detection rates by source and Tranco stratum, by label and DNS state, and by leak.
-- AI cost, duration, turns and, with `--repeats`, consistency.
+| Part | Content |
+|---|---|
+| Summary | In plain language: which runs are incomplete and how to complete them, how many malicious and legitimate domains each detector flagged, whether one detector is better (McNemar test), leaks and cost |
+| Verdicts | How many malicious and legitimate domains got each verdict, per detector |
+| Accuracy on the common domains | Detected, false positives and precision as "6 of 7 (86%, CI 49%–97%)", with 95% Wilson intervals |
+| Breakdowns | Domains flagged out of domains with a verdict, by source and Tranco stratum, by label and DNS state, and by leak |
+| Details | Each run on all its domains: precision, recall, FPR and F1 with bootstrap intervals, confusion matrices, McNemar tables, AI cost, speed and consistency |
+| Glossary | The terms used in the report |
+
+The detectors are compared on the domains that every one of them has a result for, so that
+they face the same test. A run with results for less than half of the dataset is left out of
+that comparison, with a note on how to complete it. Below 30 domains of either class, the
+summary warns that nothing can be concluded yet.
+
+There are two ways to count. In the **strict** count only `MALICIOUS` is a detection. In the
+**broad** count `SUSPICIOUS` is one too. `NOT ENOUGH DATA` and `ERROR` are abstentions: they
+count as not flagged, and in the details "F1 worst" counts every abstention as a mistake.
 
 Regression check:
 
@@ -182,7 +192,8 @@ python -m eval.metrics --write-thresholds   # saves eval/thresholds.json (curren
 python -m eval.metrics --check              # exits with 1 if a run is below its floor
 ```
 
-The floors use the broad count: minimum precision and recall, and maximum FPR, for each run.
+The floors use the broad count on all the domains of each run (the "Details" section): minimum
+precision and recall, and maximum FPR, for each run.
 
 ## Reviewing labels
 

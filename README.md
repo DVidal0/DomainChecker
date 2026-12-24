@@ -101,12 +101,19 @@ model turns, web searches, tokens, duration and equivalent API cost.
 
 ### Evaluation
 
-Collect labelled domains once a day. Their technical data is captured on the same day and
-frozen, because malicious domains go offline quickly:
+Run the daily routine once a day. It collects new labelled domains (their technical data is
+captured on the same day and frozen, because malicious domains go offline quickly), runs the AI
+with web search on them, runs the rules and the AI without web search on every domain that has
+no result yet, and regenerates the report:
 
 ```bash
-python -m eval.collect --run-ai
+make daily
 ```
+
+`make help` lists the single steps (`collect`, `rules`, `noweb`, `report`, `check`, `test`).
+Add `MODEL=claude-opus-5-5` to pin the model, or `SPLIT=test` to `make report`.
+
+The collection step prints:
 
 ```text
 Dataset: 0 domains. Today's quota: {'malicious': 10, 'legitimate': 10}
@@ -119,13 +126,12 @@ Loading Tranco...
 Taking snapshots of 20 domains (RDAP, DNS, crt.sh)...
 ```
 
-When the dataset is complete (about 10 days for 100 malicious and 100 legitimate domains):
+When the dataset is complete (about 10 days for 100 malicious and 100 legitimate domains),
+tune the rules on the dev split and look at the test split:
 
 ```bash
 python -m eval.rules --tune
-python -m eval.run --detector rules
-python -m eval.run --detector ai-noweb --model claude-opus-5-5
-python -m eval.metrics
+make rules report SPLIT=test
 ```
 
 `eval.metrics` prints the comparison and writes it to [results/report.md](results/report.md).
@@ -136,7 +142,7 @@ rules and how the metrics are computed.
 ## Tests
 
 ```bash
-pytest
+make test
 ```
 
 ```text
@@ -157,6 +163,7 @@ python -m eval.metrics --check              # exits with 1 if a detector falls b
 
 ```text
 DomainCheck.py        Web app: data collection, Claude Code analysis, Gradio interface
+Makefile              Daily evaluation routine (make daily) and single steps
 eval/
   collect.py          Daily collector of labelled domains and frozen snapshots
   sources.py          Threat feeds, Tranco list, URL-to-domain reduction
