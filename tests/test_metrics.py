@@ -44,3 +44,52 @@ def test_check_thresholds():
                                          "ai-web": {"precision": 0.5}}}
     failures = metrics.check(summary, floors)
     assert len(failures) == 3  # recall, fpr, missing run
+
+
+def _run(detector, verdicts):
+    """verdicts: {domain: (label, verdict)} -> a run as metrics.load() builds it."""
+    return {d: {"domain": d, "label": l, "verdict": v, "detector": detector} for d, (l, v) in verdicts.items()}
+
+
+def _snaps(domains):
+    return {d: {"label": l, "split": "test", "source": "openphish" if l == "malicious" else "tranco",
+                "stratum": None if l == "malicious" else "top10k", "alive": True}
+            for d, l in domains.items()}
+
+
+def test_common_domains_and_comparable_runs():
+    runs = {"a": _run("rules", {"x": ("malicious", "MALICIOUS"), "y": ("legitimate", "SUSPICIOUS")}),
+            "b": _run("rules", {"y": ("legitimate", "PROBABLY LEGITIMATE")})}
+    assert metrics.common_domains(runs) == ["y"]
+    assert metrics.common_domains({}) == []
+    # b covers 1 of 4 domains: left out so that it does not empty the comparison
+    assert list(metrics.comparable_runs(runs, 4)) == ["a"]
+
+
+def test_verdict_counts():
+    run = _run("rules", {"x": ("malicious", "SUSPICIOUS"), "y": ("malicious", "SUSPICIOUS"),
+                         "z": ("legitimate", "NOT ENOUGH DATA")})
+    c = metrics.verdict_counts(run, ["x", "y", "z"])
+    assert c["malicious"]["SUSPICIOUS"] == 2
+    assert c["legitimate"]["NOT ENOUGH DATA"] == 1
+
+
+def test_count_cell():
+    assert metrics.count_cell(6, 7).startswith("6 of 7 (86%, CI ")
+    assert metrics.count_cell(2, 6, ci=False) == "2 of 6 (33%)"
+    assert metrics.count_cell(0, 0) == "–"
+    lo, hi = metrics.wilson(6, 7)
+    assert lo < 6 / 7 < hi
+
+
+def test_report_summary_warns_on_small_sample_and_coverage():
+    labels = {f"m{i}": "malicious" for i in range(4)} | {f"l{i}": "legitimate" for i in range(4)}
+    full = _run("rules", {d: (l, "MALICIOUS" if l == "malicious" else "PROBABLY LEGITIMATE")
+                          for d, l in labels.items()})
+    partial = _run("ai-noweb", {"m0": ("malicious", "SUSPICIOUS")})
+    text, summary = metrics.report_from(_snaps(labels), {"rules": full, "ai-noweb": partial}, "test")
+    assert "Too few domains to draw conclusions" in text
+    assert "`ai-noweb` has results for 1 of 8 domains" in text
+    assert "left out of the comparison" in text
+    assert "**rules** flagged 4 of 4 malicious domains" in text
+    assert set(summary) == {"rules", "ai-noweb"}  # --check still sees every run
