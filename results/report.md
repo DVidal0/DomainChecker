@@ -1,25 +1,25 @@
 # DomainCheck evaluation (all split)
 
-Dataset: 10 malicious, 10 legitimate. Excluded for label review: 0.
+Dataset: 20 malicious, 20 legitimate. Excluded for label review: 0.
 
 ## Summary
 
-- `ai-web-day0` has results for 16 of 20 domains: run `python -m eval.run --detector ai-web --run-id ai-web-day0`.
+- `ai-web-day0` has results for 36 of 40 domains: run `python -m eval.run --detector ai-web --run-id ai-web-day0`.
 
-Compared on the same 16 domains (8 malicious, 8 legitimate).
+Compared on the same 36 domains (18 malicious, 18 legitimate).
 
 > **Too few domains to draw conclusions.** Wait for at least 30 of each class: with this sample, the differences below can be chance.
 
-- **ai-noweb** flagged 8 of 8 malicious domains (3 as MALICIOUS, 5 as SUSPICIOUS) and 1 of 8 legitimate ones by mistake.
-- **ai-web-day0** flagged 8 of 8 malicious domains (3 as MALICIOUS, 5 as SUSPICIOUS) and 2 of 8 legitimate ones by mistake.
-- **rules** flagged 6 of 8 malicious domains (2 as MALICIOUS, 4 as SUSPICIOUS) and 1 of 8 legitimate ones by mistake.
+- **ai-noweb** flagged 15 of 18 malicious domains (3 as MALICIOUS, 12 as SUSPICIOUS) and 2 of 18 legitimate ones by mistake.
+- **ai-web-day0** flagged 16 of 18 malicious domains (4 as MALICIOUS, 12 as SUSPICIOUS) and 3 of 18 legitimate ones by mistake.
+- **rules** flagged 12 of 18 malicious domains (7 as MALICIOUS, 5 as SUSPICIOUS) and 1 of 18 legitimate ones by mistake.
 
 - No detectable difference between ai-noweb and ai-web-day0 (p = 1.00).
-- No detectable difference between ai-noweb and rules (p = 0.50).
-- No detectable difference between ai-web-day0 and rules (p = 1.00).
+- No detectable difference between ai-noweb and rules (p = 0.62).
+- No detectable difference between ai-web-day0 and rules (p = 0.69).
 
-- Leaks (ai-web-day0): the web search found the domain already reported for 2 of 8 malicious and 0 of 8 legitimate domains.
-- Average per domain (equivalent API cost): ai-noweb 0.06 USD and 14 s; ai-web-day0 0.14 USD and 24 s.
+- Leaks (ai-web-day0): the web search found the domain already reported for 3 of 18 malicious and 2 of 18 legitimate domains.
+- Average per domain (equivalent API cost): ai-noweb 0.06 USD and 14 s; ai-web-day0 0.15 USD and 23 s.
 
 ## Verdicts
 
@@ -27,20 +27,20 @@ What each detector answered, on the common domains.
 
 | Run | Label | MALICIOUS | SUSPICIOUS | PROBABLY LEGITIMATE | NOT ENOUGH DATA | ERROR |
 |---|---|---|---|---|---|---|
-| ai-noweb | malicious | 3 | 5 | 0 | 0 | 0 |
-| ai-noweb | legitimate | 0 | 1 | 7 | 0 | 0 |
-| ai-web-day0 | malicious | 3 | 5 | 0 | 0 | 0 |
-| ai-web-day0 | legitimate | 0 | 2 | 6 | 0 | 0 |
-| rules | malicious | 2 | 4 | 2 | 0 | 0 |
-| rules | legitimate | 0 | 1 | 7 | 0 | 0 |
+| ai-noweb | malicious | 3 | 12 | 3 | 0 | 0 |
+| ai-noweb | legitimate | 0 | 2 | 16 | 0 | 0 |
+| ai-web-day0 | malicious | 4 | 12 | 2 | 0 | 0 |
+| ai-web-day0 | legitimate | 0 | 3 | 15 | 0 | 0 |
+| rules | malicious | 7 | 5 | 6 | 0 | 0 |
+| rules | legitimate | 0 | 1 | 17 | 0 | 0 |
 
 ## Accuracy on the common domains
 
 | Run | Detected (broad) | False positives (broad) | Precision (broad) | Detected (strict) | False positives (strict) |
 |---|---|---|---|---|---|
-| ai-noweb | 8 of 8 (100%, CI 68%–100%) | 1 of 8 (12%, CI 2%–47%) | 8 of 9 (89%, CI 56%–98%) | 3 of 8 (38%) | 0 of 8 (0%) |
-| ai-web-day0 | 8 of 8 (100%, CI 68%–100%) | 2 of 8 (25%, CI 7%–59%) | 8 of 10 (80%, CI 49%–94%) | 3 of 8 (38%) | 0 of 8 (0%) |
-| rules | 6 of 8 (75%, CI 41%–93%) | 1 of 8 (12%, CI 2%–47%) | 6 of 7 (86%, CI 49%–97%) | 2 of 8 (25%) | 0 of 8 (0%) |
+| ai-noweb | 15 of 18 (83%, CI 61%–94%) | 2 of 18 (11%, CI 3%–33%) | 15 of 17 (88%, CI 66%–97%) | 3 of 18 (17%) | 0 of 18 (0%) |
+| ai-web-day0 | 16 of 18 (89%, CI 67%–97%) | 3 of 18 (17%, CI 6%–39%) | 16 of 19 (84%, CI 62%–94%) | 4 of 18 (22%) | 0 of 18 (0%) |
+| rules | 12 of 18 (67%, CI 44%–84%) | 1 of 18 (6%, CI 1%–26%) | 12 of 13 (92%, CI 67%–99%) | 7 of 18 (39%) | 0 of 18 (0%) |
 
 ## Breakdowns
 
@@ -52,9 +52,9 @@ Domains flagged / domains with a verdict (broad count).
 
 | Run | openphish | phishtank | tranco:tail | tranco:top10k |
 |---|---|---|---|---|
-| ai-noweb | 5/5 | 5/5 | 1/5 | 1/5 |
-| ai-web-day0 | 4/4 | 4/4 | 2/4 | 0/4 |
-| rules | 3/5 | 5/5 | 1/5 | 0/5 |
+| ai-noweb | 7/10 | 10/10 | 2/10 | 1/10 |
+| ai-web-day0 | 7/9 | 9/9 | 3/9 | 0/9 |
+| rules | 4/10 | 10/10 | 1/10 | 0/10 |
 
 ### By label and DNS state
 
@@ -62,17 +62,17 @@ Domains flagged / domains with a verdict (broad count).
 
 | Run | legitimate:alive | legitimate:no-A | malicious:alive | malicious:no-A |
 |---|---|---|---|---|
-| ai-noweb | 1/8 | 1/2 | 8/8 | 2/2 |
-| ai-web-day0 | 1/7 | 1/1 | 6/6 | 2/2 |
-| rules | 0/8 | 1/2 | 6/8 | 2/2 |
+| ai-noweb | 2/17 | 1/3 | 14/17 | 3/3 |
+| ai-web-day0 | 2/16 | 1/2 | 13/15 | 3/3 |
+| rules | 0/17 | 1/3 | 11/17 | 3/3 |
 
 ### Web search leaks
 
 Domains flagged / domains with a verdict (broad count).
 
-| Run | legitimate:no-leak | malicious:leak | malicious:no-leak |
-|---|---|---|---|
-| ai-web-day0 | 2/8 | 2/2 | 6/6 |
+| Run | legitimate:leak | legitimate:no-leak | malicious:leak | malicious:no-leak |
+|---|---|---|---|---|
+| ai-web-day0 | 0/2 | 3/16 | 3/3 | 13/15 |
 
 ## Details
 
@@ -82,25 +82,25 @@ Each run on all the domains it has a result for. These are the values that `--ch
 
 | Run | n | Precision | Recall | FPR | F1 | Coverage | F1 worst |
 |---|---|---|---|---|---|---|---|
-| ai-noweb | 20 | 0.83 [0.60–1.00] | 1.00 [1.00–1.00] | 0.20 [0.00–0.50] | 0.91 | 1.00 | 0.91 |
-| ai-web-day0 | 16 | 0.80 [0.55–1.00] | 1.00 [1.00–1.00] | 0.25 [0.00–0.60] | 0.89 | 1.00 | 0.89 |
-| rules | 20 | 0.89 [0.67–1.00] | 0.80 [0.50–1.00] | 0.10 [0.00–0.33] | 0.84 | 1.00 | 0.84 |
+| ai-noweb | 40 | 0.85 [0.67–1.00] | 0.85 [0.67–1.00] | 0.15 [0.00–0.32] | 0.85 | 1.00 | 0.85 |
+| ai-web-day0 | 36 | 0.84 [0.67–1.00] | 0.89 [0.73–1.00] | 0.17 [0.00–0.35] | 0.86 | 1.00 | 0.86 |
+| rules | 40 | 0.93 [0.79–1.00] | 0.70 [0.50–0.90] | 0.05 [0.00–0.17] | 0.80 | 1.00 | 0.80 |
 
 ### Metrics (strict count)
 
 | Run | n | Precision | Recall | FPR | F1 | Coverage | F1 worst |
 |---|---|---|---|---|---|---|---|
-| ai-noweb | 20 | 1.00 [1.00–1.00] | 0.30 [0.00–0.60] | 0.00 [0.00–0.00] | 0.46 | 1.00 | 0.46 |
-| ai-web-day0 | 16 | 1.00 [1.00–1.00] | 0.38 [0.00–0.71] | 0.00 [0.00–0.00] | 0.55 | 1.00 | 0.55 |
-| rules | 20 | 1.00 [1.00–1.00] | 0.30 [0.00–0.60] | 0.00 [0.00–0.00] | 0.46 | 1.00 | 0.46 |
+| ai-noweb | 40 | 1.00 [1.00–1.00] | 0.15 [0.00–0.33] | 0.00 [0.00–0.00] | 0.26 | 1.00 | 0.26 |
+| ai-web-day0 | 36 | 1.00 [1.00–1.00] | 0.22 [0.05–0.43] | 0.00 [0.00–0.00] | 0.36 | 1.00 | 0.36 |
+| rules | 40 | 1.00 [1.00–1.00] | 0.40 [0.19–0.63] | 0.00 [0.00–0.00] | 0.57 | 1.00 | 0.57 |
 
 ### Confusion matrices (broad count)
 
 | Run | TP | FP | TN | FN | Abstained (mal / legit) |
 |---|---|---|---|---|---|
-| ai-noweb | 10 | 2 | 8 | 0 | 0 / 0 |
-| ai-web-day0 | 8 | 2 | 6 | 0 | 0 / 0 |
-| rules | 8 | 1 | 9 | 2 | 0 / 0 |
+| ai-noweb | 17 | 3 | 17 | 3 | 0 / 0 |
+| ai-web-day0 | 16 | 3 | 15 | 2 | 0 / 0 |
+| rules | 14 | 1 | 19 | 6 | 0 / 0 |
 
 ### Paired comparison (McNemar)
 
@@ -108,16 +108,16 @@ b = only A is right, c = only B is right. p < 0.05: a real difference.
 
 | A | B | Common | b / c / p (broad) | b / c / p (strict) |
 |---|---|---|---|---|
-| ai-noweb | ai-web-day0 | 16 | 1 / 0 / 1.00 | 1 / 1 / 1.00 |
-| ai-noweb | rules | 20 | 2 / 1 / 1.00 | 2 / 2 / 1.00 |
-| ai-web-day0 | rules | 16 | 2 / 1 / 1.00 | 2 / 1 / 1.00 |
+| ai-noweb | ai-web-day0 | 36 | 1 / 1 / 1.00 | 1 / 2 / 1.00 |
+| ai-noweb | rules | 40 | 3 / 2 / 1.00 | 2 / 7 / 0.18 |
+| ai-web-day0 | rules | 36 | 4 / 2 / 0.69 | 3 / 6 / 0.51 |
 
 ### AI cost and speed
 
 | Run | Model | Mean equivalent cost (USD) | Mean duration (s) | Mean turns | Consistency |
 |---|---|---|---|---|---|
-| ai-noweb | claude-opus-5-5 | 0.06 | 14.23 | 1.00 | – |
-| ai-web-day0 | claude-opus-5-5 | 0.14 | 23.71 | 2.88 | – |
+| ai-noweb | claude-opus-5-5 | 0.06 | 13.96 | 1.00 | – |
+| ai-web-day0 | claude-opus-5-5 | 0.15 | 23.14 | 2.94 | – |
 
 ## Glossary
 
