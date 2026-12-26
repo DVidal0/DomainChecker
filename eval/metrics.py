@@ -20,7 +20,7 @@ from collections import Counter, defaultdict
 from itertools import combinations
 
 from eval.common import EVAL_DATA, RESULTS, SNAPSHOTS, read_jsonl
-from eval.run import detect_leak
+from eval.run import default_run_id, detect_leak
 
 THRESHOLDS = EVAL_DATA.parent / "thresholds.json"
 ABSTAIN = {"NOT ENOUGH DATA", "ERROR"}
@@ -207,7 +207,12 @@ def _flags(counts, mode):
 
 def _rerun_hint(run_id, run):
     detector = next(iter(run.values())).get("detector", run_id)
-    return f"`python -m eval.run --detector {detector}" + ("" if run_id == detector else f" --run-id {run_id}") + "`"
+    return f"`python -m eval.run --detector {detector}" + ("" if run_id == default_run_id(detector) else f" --run-id {run_id}") + "`"
+
+
+def _is_historical(run):
+    """AI runs made with the prompt that had no defences against prompt injection."""
+    return any(r.get("detector", "").startswith("ai") and not r.get("hardened") for r in run.values())
 
 
 def summary_lines(all_runs, runs, common, n_dataset):
@@ -215,6 +220,11 @@ def summary_lines(all_runs, runs, common, n_dataset):
     out = ["## Summary", ""]
     for run_id, run in all_runs.items():
         if len(run) < n_dataset:
+            if _is_historical(run):  # it can't be completed: new results use another prompt
+                left_out = "" if run_id in runs else " It is left out of the comparison."
+                out.append(f"- `{run_id}` has results for {len(run)} of {n_dataset} domains. It is from before "
+                           f"the prompt-injection defences and gets no new results.{left_out}")
+                continue
             left_out = "" if run_id in runs else " It is left out of the comparison until then."
             out.append(f"- `{run_id}` has results for {len(run)} of {n_dataset} domains: "
                        f"run {_rerun_hint(run_id, run)}.{left_out}")

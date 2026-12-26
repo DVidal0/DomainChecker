@@ -63,6 +63,12 @@ def detect_leak(domain, web_results):
     return False, None
 
 
+def default_run_id(detector):
+    """AI results from before the prompt-injection defences are in ai-web*.jsonl and
+    ai-noweb.jsonl. The new ones go to other files, because the prompt is different."""
+    return detector if detector == "rules" else f"{detector}-hardened"
+
+
 def _ai(record, web_search, model):
     import DomainCheck
     from langfuse import observe, propagate_attributes
@@ -81,7 +87,7 @@ def _ai(record, web_search, model):
             "leak": leak, "leak_evidence": evidence, "web_searches": len(out["web_results"]),
             "web_results": [t[:MAX_STORED] for t in out["web_results"]],
             "cost_usd": out["cost_usd"], "duration_ms": out["duration_ms"],
-            "turns": out["turns"], "model": out["model"]}
+            "turns": out["turns"], "model": out["model"], "hardened": out["hardened"]}
 
 
 def evaluate(record, detector, model=None):
@@ -94,9 +100,12 @@ def evaluate(record, detector, model=None):
 
 def run(records, detector, run_id=None, model=None, repeats=1, sleep=5.0, log=print):
     """Evaluate the records that have no result yet. Return the number of new results."""
-    run_id = run_id or detector
+    run_id = run_id or default_run_id(detector)
     path = RESULTS / f"{run_id}.jsonl"
-    done = {(r["domain"], r.get("repeat", 0)) for r in read_jsonl(path)}
+    stored = read_jsonl(path)
+    if detector != "rules" and any(not r.get("hardened") for r in stored):
+        raise SystemExit(f"{path} has results from before the prompt-injection defences: use another --run-id")
+    done = {(r["domain"], r.get("repeat", 0)) for r in stored}
     if detector == "rules":
         done = set()  # rules are instant and deterministic: always recompute
         path.unlink(missing_ok=True)
@@ -129,7 +138,7 @@ def run(records, detector, run_id=None, model=None, repeats=1, sleep=5.0, log=pr
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--detector", choices=DETECTORS, required=True)
-    ap.add_argument("--run-id", help="name of the results file (default: the detector name)")
+    ap.add_argument("--run-id", help="name of the results file (default: rules, ai-web-hardened, ai-noweb-hardened)")
     ap.add_argument("--split", choices=("dev", "test", "all"), default="all")
     ap.add_argument("--limit", type=int, help="evaluate at most N domains")
     ap.add_argument("--repeats", type=int, default=1, help="runs per domain (to measure AI consistency)")
@@ -146,7 +155,7 @@ def main():
         mixed = [r for pair in zip(mal, leg) for r in pair] + mal[len(leg):] + leg[len(mal):]
         records = mixed[:args.limit]
     n = run(records, args.detector, args.run_id, args.model, args.repeats, args.sleep)
-    print(f"{n} new results in {RESULTS / ((args.run_id or args.detector) + '.jsonl')}")
+    print(f"{n} new results in {RESULTS / ((args.run_id or default_run_id(args.detector)) + '.jsonl')}")
 
 
 if __name__ == "__main__":

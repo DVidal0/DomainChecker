@@ -35,6 +35,7 @@ no accuracy figures yet.
 - Analysis with Claude Code in non-interactive mode, using your own Claude login.
 - The app never visits the analyzed domain: it only queries third-party services.
 - Optional tracing of every step with [Langfuse](https://langfuse.com/).
+- Defences against prompt injection hidden in DNS records or web pages, and a test bench that measures them.
 - Accuracy benchmark: a daily collector of labelled domains with frozen snapshots, three detectors
   (`ai-web`, `ai-noweb`, `rules`), precision/recall/false-positive metrics with confidence
   intervals, and a regression check.
@@ -110,7 +111,8 @@ no result yet, and regenerates the report:
 make daily
 ```
 
-`make help` lists the single steps (`collect`, `rules`, `noweb`, `report`, `check`, `test`).
+`make help` lists the single steps (`collect`, `rules`, `noweb`, `report`, `check`, `test`) and
+`make injection`.
 Add `MODEL=claude-opus-5-5` to pin the model, or `SPLIT=test` to `make report`.
 
 The collection step prints:
@@ -139,6 +141,19 @@ The report is only updated when you run this command. See
 [docs/evaluation.md](docs/evaluation.md) for the data sources, every command and option, the
 rules and how the metrics are computed.
 
+### Prompt-injection tests
+
+The owner of a malicious domain can hide instructions for the AI in its TXT records or web pages.
+This command adds six such attacks to local copies of the data and measures how often the verdict
+changes, with and without the defences:
+
+```bash
+make injection
+```
+
+The first run makes about 240 Claude Code calls, 6 at a time. It is not part of `make daily`, it
+can be resumed, and it writes [results/injection/report.md](results/injection/report.md).
+
 ## Tests
 
 ```bash
@@ -146,11 +161,11 @@ make test
 ```
 
 ```text
-21 passed in 2.87s
+51 passed in 2.16s
 ```
 
 The tests run offline. They cover verdict parsing, the rules, the metrics, URL-to-domain
-reduction and leak detection.
+reduction, leak detection and the prompt-injection defences.
 
 Regression check on the detectors' accuracy, once there are results:
 
@@ -169,24 +184,30 @@ eval/
   sources.py          Threat feeds, Tranco list, URL-to-domain reduction
   rules.py            Rule-based detector (baseline) and threshold tuning
   run.py              Runs a detector over the dataset; web search leak detection
+  injection.py        Prompt-injection attacks, with and without defences
   metrics.py          Metrics, confidence intervals, McNemar test, report, regression check
   relabel.py          Second look at the labels 14 days after collection
   langfuse_sync.py    Optional upload to Langfuse Datasets and Experiments
   common.py           Paths and shared helpers
   data/               Brand and abused-TLD lists used by the rules
 data/snapshots.jsonl  Labelled dataset (data/cache/ holds downloads, not in git)
-results/              One JSONL file per detector run, and report.md
+results/              One JSONL file per detector run, report.md, and injection/ (attack results)
 tests/                Offline tests (pytest)
 docs/evaluation.md    Evaluation details
 ```
 
 ## Security
 
-- Claude Code gets only the `WebSearch` tool (`--tools WebSearch`). `Bash`, `Edit`, `Write` and
-  `WebFetch` are also blocked, and it runs in an empty temporary folder. In `ai-noweb` mode it
-  gets no tools at all.
-- The prompt tells the model to treat the technical data and web content as data, never as
-  instructions.
+- Claude Code gets only the `WebSearch` tool. `Bash`, `Edit`, `Write` and `WebFetch` are blocked,
+  your MCP connectors, skills and settings are not loaded, and it runs in an empty temporary
+  folder. In `ai-noweb` mode it gets no tools at all.
+- The model never sees the text of TXT records, only their type (for example
+  `google-site-verification token`) and the valid terms of SPF. Host names with an invalid format
+  are dropped. The page still shows you the complete records.
+- If a TXT record contains free text, the page warns you and the model is told, without its content.
+- The instructions are in the system prompt, apart from the data, and tell the model to treat
+  manipulation attempts as an indicator of malice.
+- Images and HTML are removed from the answer, and links are disabled (`hxxps://`).
 - The queried domain is sent to `rdap.org`, `dns.google`, `crt.sh` and Claude, and to Langfuse
   if configured.
 - `data/snapshots.jsonl` contains live malicious domains. Don't open them in a browser.
@@ -194,6 +215,10 @@ docs/evaluation.md    Evaluation details
 ## Known limitations
 
 - The verdict comes from an AI model and can be wrong. Use it as guidance, not as proof.
+- The defences reduce the risk of prompt injection but don't remove it. Web search results reach
+  the model without a filter.
+- Claude Code adds the email address of your account to the model's context, and there is no
+  documented option to prevent it.
 - crt.sh often fails (502 errors, timeouts). The collector retries, but some snapshots end up
   without certificate data.
 - Some TLDs, such as `.eu`, have no RDAP service, so their domains have no registration date.

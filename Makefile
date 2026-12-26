@@ -6,7 +6,7 @@ SPLIT  ?= all
 MODEL  ?=
 MODEL_ARG = $(if $(MODEL),--model $(MODEL))
 
-.PHONY: daily collect rules noweb report check test help
+.PHONY: daily collect rules noweb report check injection test help
 
 help:
 	@echo "make daily    collect today's domains (AI with web on day 0), run rules and ai-noweb, write the report"
@@ -15,6 +15,7 @@ help:
 	@echo "make noweb    run the AI without web search on domains that have no result yet"
 	@echo "make report   regenerate results/report.md (SPLIT=all|test|dev, default all)"
 	@echo "make check    regression check against eval/thresholds.json"
+	@echo "make injection  prompt-injection tests, with and without defences (about 240 AI calls the first time)"
 	@echo "make test     offline tests"
 
 daily: collect rules noweb report
@@ -33,6 +34,9 @@ report:
 
 check:
 	$(PYTHON) -m eval.metrics --check
+
+injection:
+	$(PYTHON) -m eval.injection $(MODEL_ARG)
 
 test:
 	$(PYTHON) -m pytest -q

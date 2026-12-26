@@ -140,7 +140,7 @@ def main():
 
     if args.run_ai:
         from eval.run import run
-        run(records, "ai-web", run_id="ai-web-day0", model=args.model)
+        run(records, "ai-web", run_id="ai-web-day0-hardened", model=args.model)
 
 
 if __name__ == "__main__":
