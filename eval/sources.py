@@ -6,6 +6,7 @@ URLs on shared platforms (framer.app, workers.dev, ...) and IP addresses are dro
 there the attacker does not own the registered domain, so RDAP would describe the platform.
 """
 import csv
+import gzip
 import io
 import ipaddress
 import json
@@ -63,9 +64,10 @@ def openphish():
 def phishtank(max_age_days=3):
     """PhishTank verified and online phishing. PHISHTANK_APP_KEY is optional (higher limits)."""
     key = os.environ.get("PHISHTANK_APP_KEY")
-    url = (f"http://data.phishtank.com/data/{key}/online-valid.json" if key
-           else "http://data.phishtank.com/data/online-valid.json")
-    entries = json.loads(fetch(url, timeout=180))
+    # The gzip dump: the CDN has returned 404 for the plain .json while still serving this one
+    url = (f"https://data.phishtank.com/data/{key}/online-valid.json.gz" if key
+           else "https://data.phishtank.com/data/online-valid.json.gz")
+    entries = json.loads(gzip.decompress(fetch(url, timeout=180)))
     limit = time.time() - max_age_days * 86400
     rows = []
     for e in entries:

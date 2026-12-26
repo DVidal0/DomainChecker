@@ -1,5 +1,8 @@
+import gzip
 import json
+import time
 
+from eval import sources
 from eval.common import split_for
 from eval.run import detect_leak
 from eval.sources import to_domain
@@ -14,6 +17,26 @@ def test_to_domain_drops_platforms_and_ips():
     assert to_domain("https://abc-123.pages.dev/")[1] == "shared platform"
     assert to_domain("http://x.workers.dev")[1] == "shared platform"
     assert to_domain("http://192.168.1.10/login")[1] == "ip"
+
+
+def test_phishtank_reads_the_gzip_dump(monkeypatch):
+    # The CDN has returned 404 for the plain .json while still serving the .json.gz
+    now = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
+    entries = [{"url": "https://evil.top/login", "submission_time": now, "verified": "yes"},
+               {"url": "https://old.top/", "submission_time": "2020-01-01T00:00:00+00:00", "verified": "yes"}]
+
+    def fake_fetch(url, **kwargs):
+        if not url.endswith("/online-valid.json.gz"):
+            raise RuntimeError(f"404 Client Error: Not Found for url: {url}")
+        return gzip.compress(json.dumps(entries).encode())
+
+    monkeypatch.setattr(sources, "fetch", fake_fetch)
+    for key in (None, "test-key"):
+        if key:
+            monkeypatch.setenv("PHISHTANK_APP_KEY", key)
+        else:
+            monkeypatch.delenv("PHISHTANK_APP_KEY", raising=False)
+        assert [c["domain"] for c in sources.phishtank()] == ["evil.top"]
 
 
 def test_split_is_stable():
