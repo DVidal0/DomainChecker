@@ -66,6 +66,24 @@ def test_common_domains_and_comparable_runs():
     assert list(metrics.comparable_runs(runs, 4)) == ["a"]
 
 
+def test_runs_from_before_the_defences_do_not_empty_the_comparison():
+    # The old run stopped when the hardened one started: each covers half of the dataset
+    # and they share no domain.
+    labels = {f"m{i}": "malicious" for i in range(4)} | {f"l{i}": "legitimate" for i in range(4)}
+    verdicts = {d: (l, "SUSPICIOUS" if l == "malicious" else "PROBABLY LEGITIMATE") for d, l in labels.items()}
+    first, second = ({d: v for d, v in verdicts.items() if d[1] in days} for days in ("01", "23"))
+    runs = {"rules": _run("rules", verdicts), "ai-noweb": _run("ai-noweb", first),
+            "ai-web-day0-hardened": {d: {**r, "hardened": True} for d, r in _run("ai-web", second).items()}}
+    assert list(metrics.comparable_runs(runs, 8)) == ["rules", "ai-web-day0-hardened"]
+    text, summary = metrics.report_from(_snaps(labels), runs, "test")
+    assert "Compared on the same 4 domains" in text
+    assert "**ai-noweb** flagged" not in text
+    assert "`ai-noweb` has results for 4 of 8 domains. It is from before the prompt-injection defences" in text
+    assert set(summary) == set(runs)  # the details and --check still see every run
+    # with nothing else to compare, the old results are still shown
+    assert list(metrics.comparable_runs({"ai-noweb": runs["ai-noweb"]}, 8)) == ["ai-noweb"]
+
+
 def test_verdict_counts():
     run = _run("rules", {"x": ("malicious", "SUSPICIOUS"), "y": ("malicious", "SUSPICIOUS"),
                          "z": ("legitimate", "NOT ENOUGH DATA")})

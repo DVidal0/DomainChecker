@@ -159,10 +159,13 @@ GLOSSARY = """## Glossary
 
 
 def comparable_runs(runs, n_dataset):
-    """Runs that cover at least half of the dataset. A run with only a few results would
-    shrink the common set to nothing, so it is left out of the comparison (and reported)."""
-    kept = {k: v for k, v in runs.items() if len(v) * 2 >= n_dataset}
-    return kept or runs
+    """Current runs that cover at least half of the dataset. A run with only a few results would
+    shrink the common set to nothing, so it is left out of the comparison (and reported).
+    Runs from before the defences are left out too: they get no new domains, so they may share
+    none with the runs that replaced them. The McNemar table still compares them in pairs."""
+    current = {k: v for k, v in runs.items() if not _is_historical(v)}
+    kept = {k: v for k, v in current.items() if len(v) * 2 >= n_dataset}
+    return kept or current or runs
 
 
 def common_domains(runs):

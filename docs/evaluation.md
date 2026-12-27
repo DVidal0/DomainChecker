@@ -232,7 +232,10 @@ command runs. The report has these parts:
 
 The detectors are compared on the domains that every one of them has a result for, so that
 they face the same test. A run with results for less than half of the dataset is left out of
-that comparison, with a note on how to complete it. Below 30 domains of either class, the
+that comparison, with a note on how to complete it. So are the runs from before the
+[prompt-injection defences](#prompt-injection-tests), which get no new domains: they appear only in
+the breakdowns and the details, where the McNemar table compares each pair of runs on the domains
+they share. Below 30 domains of either class, the
 summary warns that nothing can be concluded yet.
 
 There are two ways to count. In the **strict** count only `MALICIOUS` is a detection. In the
