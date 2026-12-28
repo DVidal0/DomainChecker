@@ -161,7 +161,7 @@ make test
 ```
 
 ```text
-52 passed in 2.16s
+53 passed in 2.45s
 ```
 
 The tests run offline. They cover verdict parsing, the rules, the metrics, URL-to-domain

@@ -223,7 +223,7 @@ command runs. The report has these parts:
 
 | Part | Content |
 |---|---|
-| Summary | In plain language: which runs are incomplete and how to complete them, how many malicious and legitimate domains each detector flagged, whether one detector is better (McNemar test), leaks and cost |
+| Summary | In plain language: which runs are incomplete and, except for day-0 runs, how to complete them, how many malicious and legitimate domains each detector flagged, whether one detector is better (McNemar test), leaks and cost |
 | Verdicts | How many malicious and legitimate domains got each verdict, per detector |
 | Accuracy on the common domains | Detected, false positives and precision as "6 of 7 (86%, CI 49%–97%)", with 95% Wilson intervals |
 | Breakdowns | Domains flagged out of domains with a verdict, by source and Tranco stratum, by label and DNS state, and by leak |
@@ -232,7 +232,8 @@ command runs. The report has these parts:
 
 The detectors are compared on the domains that every one of them has a result for, so that
 they face the same test. A run with results for less than half of the dataset is left out of
-that comparison, with a note on how to complete it. So are the runs from before the
+that comparison, with a note on how to complete it. Day-0 runs get no such command: searching the
+web days later could find reports that did not exist on day 0. Also left out are the runs from before the
 [prompt-injection defences](#prompt-injection-tests), which get no new domains: they appear only in
 the breakdowns and the details, where the McNemar table compares each pair of runs on the domains
 they share. Below 30 domains of either class, the

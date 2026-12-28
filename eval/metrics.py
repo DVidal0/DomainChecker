@@ -228,6 +228,10 @@ def summary_lines(all_runs, runs, common, n_dataset):
                 out.append(f"- `{run_id}` has results for {len(run)} of {n_dataset} domains. It is from before "
                            f"the prompt-injection defences and gets no new results.{left_out}")
                 continue
+            if "day0" in run_id:  # no command: a late web search can find reports published since day 0
+                left_out = "" if run_id in runs else " It is left out of the comparison until it covers half of them."
+                out.append(f"- `{run_id}` has results for {len(run)} of {n_dataset} domains.{left_out}")
+                continue
             left_out = "" if run_id in runs else " It is left out of the comparison until then."
             out.append(f"- `{run_id}` has results for {len(run)} of {n_dataset} domains: "
                        f"run {_rerun_hint(run_id, run)}.{left_out}")

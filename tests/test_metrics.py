@@ -111,3 +111,15 @@ def test_report_summary_warns_on_small_sample_and_coverage():
     assert "left out of the comparison" in text
     assert "**rules** flagged 4 of 4 malicious domains" in text
     assert set(summary) == {"rules", "ai-noweb"}  # --check still sees every run
+
+
+def test_report_does_not_suggest_completing_day0_runs_later():
+    labels = {f"m{i}": "malicious" for i in range(4)} | {f"l{i}": "legitimate" for i in range(4)}
+    full = _run("rules", {d: (l, "SUSPICIOUS") for d, l in labels.items()})
+    day0 = {d: {**r, "hardened": True} for d, r in _run("ai-web", {"m0": ("malicious", "SUSPICIOUS")}).items()}
+    noweb = {d: {**r, "hardened": True} for d, r in _run("ai-noweb", {"m0": ("malicious", "SUSPICIOUS")}).items()}
+    runs = {"rules": full, "ai-web-day0-hardened": day0, "ai-noweb-hardened": noweb}
+    text, _ = metrics.report_from(_snaps(labels), runs, "test")
+    assert "`ai-web-day0-hardened` has results for 1 of 8 domains. It is left out" in text
+    assert "--detector ai-web" not in text
+    assert "--detector ai-noweb" in text  # without web search, a later run is still valid
