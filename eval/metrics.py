@@ -429,16 +429,20 @@ def check(summary, thresholds):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--split", choices=("dev", "test", "all"), default="test")
-    ap.add_argument("--check", action="store_true", help="exit 1 if a run is below eval/thresholds.json")
+    ap.add_argument("--check", action="store_true",
+                    help="exit 1 if a run is below eval/thresholds.json; doesn't write the report")
     ap.add_argument("--write-thresholds", action="store_true",
-                    help="save the current values minus --margin as the new floors")
+                    help="save the current values minus --margin as the new floors; doesn't write the report")
     ap.add_argument("--margin", type=float, default=0.05)
     args = ap.parse_args()
 
     text, summary = report(args.split)
-    RESULTS.mkdir(exist_ok=True)
-    (RESULTS / "report.md").write_text(text + "\n", encoding="utf-8")
-    print(text)
+    # Both threshold options use the test split by default: writing the report here would replace
+    # the one of all the domains.
+    if not (args.check or args.write_thresholds):
+        RESULTS.mkdir(exist_ok=True)
+        (RESULTS / "report.md").write_text(text + "\n", encoding="utf-8")
+        print(text)
 
     if args.write_thresholds:
         floors = {run_id: {"precision": round(max(0, s["broad"]["precision"] - args.margin), 2),

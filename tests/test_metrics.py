@@ -1,5 +1,7 @@
 import math
 
+import pytest
+
 from eval import metrics
 
 
@@ -123,3 +125,29 @@ def test_report_does_not_suggest_completing_day0_runs_later():
     assert "`ai-web-day0-hardened` has results for 1 of 8 domains. It is left out" in text
     assert "--detector ai-web" not in text
     assert "--detector ai-noweb" in text  # without web search, a later run is still valid
+
+
+def test_check_does_not_overwrite_the_report(tmp_path, monkeypatch):
+    (tmp_path / "report.md").write_text("report of all the domains")
+    thresholds = tmp_path / "thresholds.json"
+    thresholds.write_text('{"mode": "broad", "runs": {}}')
+    monkeypatch.setattr(metrics, "RESULTS", tmp_path)
+    monkeypatch.setattr(metrics, "THRESHOLDS", thresholds)
+    monkeypatch.setattr(metrics, "report", lambda split: ("report of the test split", {}))
+    monkeypatch.setattr("sys.argv", ["metrics", "--check"])
+    with pytest.raises(SystemExit) as exit_info:
+        metrics.main()
+    assert exit_info.value.code == 0
+    assert (tmp_path / "report.md").read_text() == "report of all the domains"
+
+
+def test_write_thresholds_does_not_overwrite_the_report(tmp_path, monkeypatch):
+    (tmp_path / "report.md").write_text("report of all the domains")
+    thresholds = tmp_path / "thresholds.json"
+    monkeypatch.setattr(metrics, "RESULTS", tmp_path)
+    monkeypatch.setattr(metrics, "THRESHOLDS", thresholds)
+    monkeypatch.setattr(metrics, "report", lambda split: ("report of the test split", {}))
+    monkeypatch.setattr("sys.argv", ["metrics", "--write-thresholds"])
+    metrics.main()
+    assert thresholds.exists()
+    assert (tmp_path / "report.md").read_text() == "report of all the domains"

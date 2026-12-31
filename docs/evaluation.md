@@ -250,6 +250,8 @@ python -m eval.metrics --write-thresholds   # saves eval/thresholds.json (curren
 python -m eval.metrics --check              # exits with 1 if a run is below its floor
 ```
 
+Neither command prints or writes the report.
+
 The floors use the broad count on all the domains of each run (the "Details" section): minimum
 precision and recall, and maximum FPR, for each run.
 
